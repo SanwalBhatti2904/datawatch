@@ -1,22 +1,43 @@
-# Known Limitations
+# Known limitations
 
-## Sandbox/build environment
-- **NDK pruned**: the 9.9 GB sandbox disk could not hold the full NDK
-  (2.9 GB extracted) plus all caches, so a minimal NDK (clang, full
-  sysroot, runtime libs, stub libatomic/libunwind) was assembled. On a
-  normal machine, install the standard NDK 28.2.13676358 and remove
-  the stub files. Final APK build was blocked by disk space in the
-  sandbox (0 MB free during linking); all Dart/Kotlin code compiles —
-  `flutter analyze` reports 0 errors / 0 warnings.
-- Debug/release APKs could not be completed here for that reason.
+## Network and usage measurements
 
-## Android platform
-- TrafficStats counters are device-wide and reset at reboot.
-- Wi-Fi split derived as total − mobile (TrafficStats limitation).
-- SSID requires location permission → not shown.
-- Widgets update only while app/monitoring service runs (launcher
-  restrictions); they show "Paused" otherwise.
-- NetworkStatsManager historical stats not used (requires
-  PACKAGE_USAGE_STATS special access); usage tracking uses
-  TrafficStats snapshots recorded while monitoring is enabled.
-- Packet loss not reported (TCP-based measurement cannot measure it).
+- Android `TrafficStats` counters represent traffic for the whole device,
+  not DataWatch or another individual app. They are not carrier billing
+  records.
+- Android/device-manufacturer behavior can make counters unavailable.
+- Traffic counters reset on reboot. The app detects decreases and restarts
+  its live-rate baseline.
+- The Wi-Fi split is estimated as total device traffic minus mobile counters;
+  treat the transport split as an estimate.
+- Today's live usage can use current counters, but historical graphs need
+  saved snapshots. Historical totals before monitoring starts cannot be
+  reconstructed. Snapshot history is collected only while usage monitoring
+  is enabled and the app is sampling.
+- `NetworkStatsManager` history is not used; it needs special usage-access
+  handling and is not part of this app's permission flow.
+- SSID is not shown because the app does not request location permission.
+- Packet loss is not measured. Speed-test latency is an HTTP round trip, not
+  ICMP ping.
+- Speed tests require internet access and contact Cloudflare's public
+  `speed.cloudflare.com` endpoint only after the user starts a test. Test
+  traffic consumes data and results vary by server, device, and network.
+
+## Android background behavior
+
+- The foreground notification monitor is optional and user-started. Android
+  notification permission is requested when the user enables it; declining
+  permission leaves that feature off.
+- Android and device manufacturers may restrict background execution or
+  widgets. Battery-optimization and launcher policies can affect update
+  timing.
+
+## Release and distribution
+
+- Current `applicationId`: `dev.datawatch.datawatch`. Choose the permanent
+  application ID before the first Play Store upload; changing it afterward
+  creates a separate app.
+- Release builds require a private keystore and ignored local
+  `android/key.properties`; debug builds are for testing only.
+- Google Play requirements change. Review current Play Console Data safety
+  and foreground-service declarations before submitting.
