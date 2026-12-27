@@ -1,0 +1,17 @@
+# DataWatch Privacy Policy
+
+DataWatch collects nothing. No account, no cloud database, no ads, no
+analytics SDKs, no tracking.
+
+- All measurements are stored in a local SQLite database on the device.
+- Internet access happens only when you start a speed test (Cloudflare
+  speed.cloudflare.com endpoints) or share an exported report.
+- Permissions: INTERNET, ACCESS_NETWORK_STATE (measure connectivity);
+  POST_NOTIFICATIONS (only for the optional monitoring notification);
+  FOREGROUND_SERVICE (only while monitoring is enabled).
+- No location permission, no READ_PHONE_STATE, no device identifiers.
+- Export or delete all data in Settings → Privacy at any time.
+
+Latency shown is an HTTP round-trip time (honestly labeled), not ICMP
+ping. Traffic rates are device-wide Android counter deltas, not a
+single app's traffic.

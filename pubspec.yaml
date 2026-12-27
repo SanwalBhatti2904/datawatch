@@ -1,0 +1,42 @@
+name: datawatch
+description: "DataWatch — privacy-first internet and network monitor for Android."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  # State management
+  flutter_riverpod: ^2.6.1
+  # Navigation
+  go_router: ^16.2.1
+  # Charts
+  fl_chart: ^1.0.0
+  # Formatting
+  intl: ^0.20.2
+  # Local database (Drift + SQLite)
+  drift: ^2.28.0
+  sqlite3_flutter_libs: ^0.5.42
+  # Platform channels type safety
+  pigeon: ^29.2.0
+  # PDF export
+  pdf: ^3.11.5
+  # Saving/sharing exported files
+  path_provider: ^2.1.5
+  share_plus: ^13.3.1
+  path: ^1.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  drift_dev: ^2.28.0
+  build_runner: ^2.7.1
+
+flutter:
+  uses-material-design: true
