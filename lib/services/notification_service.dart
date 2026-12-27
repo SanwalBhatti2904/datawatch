@@ -1,5 +1,6 @@
-
 import 'package:flutter/services.dart';
+
+enum NotificationPermissionStatus { granted, denied, settingsRequired }
 
 /// Controls the native monitoring foreground service and reports
 /// notification permission state (TECHNICAL_SPEC §4.8).
@@ -18,16 +19,15 @@ class NotificationMonitorService {
     }
   }
 
-  /// Current permission state: 'granted' or 'denied'.
-  Future<String> permissionState() async {
-    try {
-      return await _channel.invokeMethod<String>('requestPermission') ??
-          'denied';
-    } on PlatformException {
-      return 'denied';
-    } on MissingPluginException {
-      return 'denied';
-    }
+  /// Requests Android's notification permission on Android 13 and newer.
+  Future<NotificationPermissionStatus> requestPermission() async {
+    final status = await _channel.invokeMethod<String>('requestPermission');
+    return switch (status) {
+      'granted' => NotificationPermissionStatus.granted,
+      'denied' => NotificationPermissionStatus.denied,
+      'settings_required' => NotificationPermissionStatus.settingsRequired,
+      _ => throw StateError('Unknown notification permission result: $status'),
+    };
   }
 
   Future<void> openNotificationSettings() async {
@@ -43,8 +43,9 @@ class NotificationMonitorService {
   /// Start the persistent monitoring service (user action only).
   Future<bool> startMonitoring({required int intervalMs}) async {
     try {
-      return await _channel.invokeMethod<bool>('startMonitoring',
-              {'intervalMs': intervalMs}) ??
+      return await _channel.invokeMethod<bool>('startMonitoring', {
+            'intervalMs': intervalMs,
+          }) ??
           false;
     } on PlatformException {
       return false;

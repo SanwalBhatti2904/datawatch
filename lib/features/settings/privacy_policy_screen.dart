@@ -51,8 +51,9 @@ class PrivacyPolicyScreen extends StatelessWidget {
               title: 'Permissions',
               body:
                   'INTERNET and ACCESS_NETWORK_STATE are required to measure '
-                  'connectivity and traffic. POST_NOTIFICATIONS is required '
-                  'only if you enable the notification monitor. '
+                  'connectivity and traffic. Android asks for notification '
+                  'permission only when you enable the optional notification '
+                  'monitor; declining it leaves that monitor off. '
                   'DataWatch never requests location permissions or '
                   'phone-state identifiers. Reading the Wi-Fi network name '
                   '(SSID) requires Android location permission, so DataWatch '
@@ -104,10 +105,7 @@ class _PolicySection extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           body,
-          style: Theme.of(context)
-              .textTheme
-              .bodyMedium
-              ?.copyWith(height: 1.45),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.45),
         ),
       ],
     );

@@ -1,11 +1,13 @@
 package dev.datawatch.notifications
 
 import android.Manifest
+import android.app.Activity
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -19,8 +21,11 @@ import dev.datawatch.monitoring.MonitoringService
 object NotificationBridge {
 
     private const val CHANNEL = "datawatch/notifications"
+    private const val NOTIFICATION_PERMISSION_REQUEST_CODE = 4071
 
-    fun register(engine: FlutterEngine, context: Context) {
+    private var pendingPermissionResult: MethodChannel.Result? = null
+
+    fun register(engine: FlutterEngine, context: Context, activity: Activity) {
         val appContext = context.applicationContext
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
 
@@ -28,18 +33,15 @@ object NotificationBridge {
             when (call.method) {
                 "areNotificationsEnabled" -> result.success(areEnabled(appContext))
                 "requestPermission" -> {
-                    // POST_NOTIFICATIONS is a runtime permission on 33+; only
-                    // grantable via UI, not from a background channel call.
-                    // We report the current state; the Dart side asks the user
-                    // and, if not granted, opens system settings.
-                    result.success(if (areEnabled(appContext)) "granted" else "denied")
+                    requestPermission(activity, result)
                 }
                 "openNotificationSettings" -> {
                     openSettings(appContext)
                     result.success(true)
                 }
                 "startMonitoring" -> {
-                    val intervalMs = (call.arguments as? Map<*, *>?)?.get("intervalMs") as? Long ?: 5000L
+                    val intervalMs = ((call.arguments as? Map<*, *>)?.get("intervalMs") as? Number)
+                        ?.toLong() ?: 5000L
                     startService(appContext, intervalMs)
                     result.success(true)
                 }
@@ -55,16 +57,63 @@ object NotificationBridge {
         }
     }
 
+    fun onRequestPermissionsResult(
+        activity: Activity,
+        requestCode: Int,
+        grantResults: IntArray
+    ): Boolean {
+        if (requestCode != NOTIFICATION_PERMISSION_REQUEST_CODE) return false
+
+        val result = pendingPermissionResult
+        pendingPermissionResult = null
+        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        result?.success(
+            when {
+                granted -> "granted"
+                ActivityCompat.shouldShowRequestPermissionRationale(
+                    activity,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) -> "denied"
+                else -> "settings_required"
+            }
+        )
+        return true
+    }
+
+    fun cancelPendingPermissionRequest() {
+        val result = pendingPermissionResult
+        pendingPermissionResult = null
+        result?.error(
+            "activity_destroyed",
+            "The app closed before notification permission was decided.",
+            null
+        )
+    }
+
+    private fun requestPermission(activity: Activity, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < 33 || areEnabled(activity)) {
+            result.success("granted")
+            return
+        }
+        if (pendingPermissionResult != null) {
+            result.error("permission_request_in_progress", "A permission request is already active.", null)
+            return
+        }
+        pendingPermissionResult = result
+        ActivityCompat.requestPermissions(
+            activity,
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            NOTIFICATION_PERMISSION_REQUEST_CODE
+        )
+    }
+
     fun areEnabled(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < 33) return true
-        val granted = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.POST_NOTIFICATIONS
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) return true
-        // Double-check via the notification manager (handles "allowed but
-        // silenced" states honestly).
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        return nm.areNotificationsEnabled()
+        val permissionGranted = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        return permissionGranted && nm.areNotificationsEnabled()
     }
 
     private fun openSettings(context: Context) {

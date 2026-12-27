@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val releaseKeyPropertiesFile = rootProject.file("key.properties")
+val releaseKeyProperties = Properties().apply {
+    if (releaseKeyPropertiesFile.exists()) {
+        releaseKeyPropertiesFile.inputStream().use(::load)
+    }
 }
 
 android {
@@ -29,11 +38,49 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (releaseKeyPropertiesFile.exists()) {
+                val storePath = releaseKeyProperties.getProperty("storeFile")
+                if (!storePath.isNullOrBlank()) {
+                    storeFile = file(storePath)
+                }
+                storePassword = releaseKeyProperties.getProperty("storePassword")
+                keyAlias = releaseKeyProperties.getProperty("keyAlias")
+                keyPassword = releaseKeyProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+
+tasks.configureEach {
+    if (
+        name == "validateSigningRelease" ||
+        name == "packageRelease" ||
+        name == "bundleRelease"
+    ) {
+        doFirst {
+            val requiredProperties = listOf(
+                "storeFile",
+                "storePassword",
+                "keyAlias",
+                "keyPassword",
+            )
+            val missingProperties = requiredProperties.filter {
+                releaseKeyProperties.getProperty(it).isNullOrBlank()
+            }
+            val storePath = releaseKeyProperties.getProperty("storeFile")
+            val storeExists = !storePath.isNullOrBlank() && file(storePath).isFile
+            require(releaseKeyPropertiesFile.isFile && missingProperties.isEmpty() && storeExists) {
+                "Release signing is not configured. Follow docs/ANDROID_RELEASE.md; " +
+                    "keep android/key.properties and the keystore private."
+            }
         }
     }
 }

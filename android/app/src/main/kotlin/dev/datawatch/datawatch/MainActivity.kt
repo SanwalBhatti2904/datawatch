@@ -17,12 +17,22 @@ class MainActivity : FlutterActivity() {
         val context: Context = applicationContext
         val networkBridge = NetworkBridge(context)
         networkBridge.register(flutterEngine)
-        NotificationBridge.register(flutterEngine, context)
+        NotificationBridge.register(flutterEngine, context, this)
         dev.datawatch.widgets.WidgetBridge.register(flutterEngine, context)
         MonitoringService.attach(context)
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        NotificationBridge.onRequestPermissionsResult(this, requestCode, grantResults)
+    }
+
     override fun onDestroy() {
+        NotificationBridge.cancelPendingPermissionRequest()
         MonitoringService.detach()
         super.onDestroy()
     }

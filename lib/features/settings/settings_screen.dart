@@ -302,41 +302,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _toggleNotification(bool enable) async {
     try {
       if (enable) {
-        final enabled = await _notifications.notificationsEnabled();
-        if (!enabled && mounted) {
-          // Explain before opening settings (TECHNICAL_SPEC §7).
-          await showDialog<void>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: const Text('Notification permission needed'),
-              content: const Text(
-                'Android blocks notifications for this app. The monitoring '
-                'notification needs notification permission to show live '
-                'speeds. The system settings screen will open next — allow '
-                'notifications for DataWatch, then toggle this switch again.',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel'),
+        if (!await _notifications.notificationsEnabled()) {
+          if (!mounted || !await _confirmNotificationPermission()) return;
+          final permission = await _notifications.requestPermission();
+          if (!mounted) return;
+          if (permission != NotificationPermissionStatus.granted) {
+            if (permission == NotificationPermissionStatus.settingsRequired) {
+              await _offerNotificationSettings();
+            } else {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Notification permission was not granted. Monitoring remains off.',
+                  ),
                 ),
-                FilledButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    _notifications.openNotificationSettings();
-                  },
-                  child: const Text('Open settings'),
-                ),
-              ],
-            ),
-          );
-          return;
+              );
+            }
+            return;
+          }
+          if (!await _notifications.notificationsEnabled()) {
+            await _offerNotificationSettings();
+            return;
+          }
         }
         final interval =
             ref.read(settingsProvider).samplingIntervalSeconds * 1000;
-        await _notifications.startMonitoring(intervalMs: interval);
+        if (!await _notifications.startMonitoring(intervalMs: interval)) {
+          throw StateError('Android could not start the monitoring service.');
+        }
       } else {
-        await _notifications.stopMonitoring();
+        if (!await _notifications.stopMonitoring()) {
+          throw StateError('Android could not stop the monitoring service.');
+        }
       }
       await _update(notificationEnabled: enable);
     } catch (e) {
@@ -346,6 +343,54 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         );
       }
     }
+  }
+
+  Future<bool> _confirmNotificationPermission() async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Allow monitoring notifications?'),
+          content: const Text(
+            'DataWatch can show a persistent notification with live network '
+            'speeds while its optional background monitor is running. '
+            'This permission is only used for that notification.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Not now'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> _offerNotificationSettings() async {
+    final openSettings = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Notifications are disabled'),
+        content: const Text(
+          'Android is not allowing DataWatch notifications. Enable them in '
+          'the app notification settings, then turn on Notification monitor again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Open settings'),
+          ),
+        ],
+      ),
+    );
+    if (openSettings == true) await _notifications.openNotificationSettings();
   }
 
   Future<void> _pickAllowance(AppSettings settings) async {

@@ -1,12 +1,11 @@
 # Installation
 
-## From source (recommended)
-1. Install Flutter 3.50+, JDK 17+, Android Studio SDK (API 35) + NDK.
-2. `flutter pub get`
-3. `dart run build_runner build --delete-conflicting-outputs`
-4. `flutter run` (device connected) or `flutter build apk --release`
-5. Install: `adb install build/app/outputs/flutter-apk/app-release.apk`
+## Run on a connected Android device
+1. Install Flutter 3.50+, JDK 17+, Android SDK 35+, and NDK 28.2.13676358.
+2. Enable USB debugging and authorize the computer on the phone.
+3. Run `flutter pub get`, then `flutter devices`.
+4. Start with `flutter run -d <device-id>`.
 
-## APKs
-Debug and release APKs are produced by the commands above on a machine
-with ≥10 GB free disk (see KNOWN_LIMITATIONS — this sandbox ran out).
+Debug builds are signed automatically for personal testing. For private
+release-key setup, signed APKs, or Play Store App Bundles, see
+[docs/ANDROID_RELEASE.md](docs/ANDROID_RELEASE.md).

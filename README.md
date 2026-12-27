@@ -1,43 +1,44 @@
-# DataWatch — Privacy-First Internet & Network Monitor
+# DataWatch
 
-Android app (Flutter + Kotlin) measuring live network traffic, internet
-speed, and data usage — all locally, no account, no cloud.
+Privacy-first Android network monitor built with Flutter and Kotlin. It
+shows device-wide traffic rates and usage, runs optional internet speed
+tests, and stores measurements locally on the device.
 
-## Status
-See docs/TESTING_REPORT.md and docs/KNOWN_LIMITATIONS.md.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+**Project:** https://github.com/SanwalBhatti2904/datawatch
+
+**License:** [MIT License](https://opensource.org/license/mit/)
+([project copy](LICENSE),
+[GitHub](https://github.com/SanwalBhatti2904/datawatch/blob/main/LICENSE))
+
+**Privacy policy:** [PRIVACY.md](https://github.com/SanwalBhatti2904/datawatch/blob/main/PRIVACY.md)
 
 ## Features
-- Live download/upload rate from Android TrafficStats counters
-- Real internet speed test (Cloudflare endpoints) with latency/jitter
-- Daily/weekly/monthly usage from stored snapshots (Drift/SQLite)
-- Weekly & monthly reports with PDF/CSV export
-- Persistent monitoring notification (foreground service)
-- Home-screen widgets (3 sizes)
-- Device info; light/dark/system themes
+- Live device-wide download/upload rate and connectivity status.
+- Today’s usage and historical usage snapshots with Wi-Fi/mobile split.
+- Speed tests against Cloudflare, with HTTP latency, jitter, download, and upload measurements.
+- Local reports, CSV/PDF export, Android home-screen widgets, and optional foreground notification.
+- No account, advertising, analytics SDK, or cloud storage.
 
-## Build
-Requires: Flutter 3.50+, JDK 17+, Android SDK 35, full NDK 28.2.13676358
-(see KNOWN_LIMITATIONS: this sandbox lacked disk space for a complete
-NDK so builds used a pruned NDK; on a normal machine just install the
-standard NDK).
+## Build and test
 
-    flutter pub get
-    dart run build_runner build --delete-conflicting-outputs
-    flutter build apk --debug
-    flutter build apk --release
+Requires Flutter 3.50+, JDK 17 or newer, Android SDK 35+, and Android NDK
+28.2.13676358. With an Android device connected:
 
-## Run tests
-    flutter test
+```bash
+flutter pub get
+dart run build_runner build
+flutter run -d <device-id>
+```
 
-## Project layout
-    lib/
-      app/          theme, router
-      core/         database, storage, utils
-      features/     dashboard, speed_test, usage, reports, settings, device_info
-      services/     connectivity, traffic, usage, speed-test engine, reports
-      shared/       models, widgets
-    android/app/src/main/kotlin/dev/datawatch/
-      network/       NetworkBridge (connectivity, counters)
-      monitoring/    MonitoringService (foreground service)
-      notifications/ NotificationBridge
-      widgets/       widget providers + bridge
+Run the test suite with `flutter test`. For release signing and APK/AAB
+instructions, see [docs/ANDROID_RELEASE.md](docs/ANDROID_RELEASE.md).
+
+## Measurement notes
+
+Traffic readings use Android device-wide `TrafficStats` counters, not
+carrier billing records or per-app traffic. The counters reset on reboot.
+Historical usage starts only after monitoring has recorded snapshots.
+Speed-test measurements transfer data to Cloudflare when explicitly
+started. See the [privacy policy](PRIVACY.md).
