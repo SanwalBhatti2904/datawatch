@@ -20,12 +20,15 @@ class UsageService {
 
   /// Current cumulative usage split, or null when counters are
   /// unavailable (older devices, OEM restrictions).
-  Future<UsageSnapshot?> readCurrent() async {
+  Future<UsageSnapshot?> readCurrent() async =>
+      (await readLiveReading())?.snapshot;
+
+  Future<UsageReading?> readLiveReading() async {
     try {
       final raw = await _channel.invokeMethod<String>('getUsage');
       final json = jsonDecode(raw!) as Map<String, Object?>;
       if (json['available'] != true) return null;
-      final snap = UsageSnapshot(
+      final snapshot = UsageSnapshot(
         id: null,
         timestamp: DateTime.fromMillisecondsSinceEpoch(
           (json['timestamp'] as num).toInt(),
@@ -38,7 +41,19 @@ class UsageService {
         totalTx: (json['totalTx'] as num).toInt(),
         dataSource: json['dataSource'] as String? ?? 'traffic_stats',
       );
-      return snap;
+      final totals = json['monitoringAvailable'] == true
+          ? MonitoringUsageTotals(
+              receivedBytes: (json['monitoringRx'] as num).toInt(),
+              sentBytes: (json['monitoringTx'] as num).toInt(),
+              wifiBytes: (json['monitoringWifi'] as num).toInt(),
+              mobileBytes: (json['monitoringMobile'] as num).toInt(),
+              since: DateTime.fromMillisecondsSinceEpoch(
+                (json['monitoringSince'] as num).toInt(),
+              ),
+              isRunning: json['monitoringRunning'] == true,
+            )
+          : null;
+      return UsageReading(snapshot: snapshot, monitoringTotals: totals);
     } on PlatformException {
       return null;
     } on MissingPluginException {
@@ -57,7 +72,10 @@ class UsageService {
   /// Usage deltas between [start] and [end] (local dates), computed
   /// from stored snapshots. Counter resets between snapshots are
   /// handled by [UsageMath.periodFromSnapshots].
-  Future<UsagePeriod> periodUsage(DateTime startLocal, DateTime endLocal) async {
+  Future<UsagePeriod> periodUsage(
+    DateTime startLocal,
+    DateTime endLocal,
+  ) async {
     final startMs = startLocal.toUtc().millisecondsSinceEpoch;
     final endMs = endLocal.toUtc().millisecondsSinceEpoch;
     final before = await _db.snapshotAtOrBefore(startMs);
@@ -82,14 +100,16 @@ class UsageService {
       final day = today.subtract(Duration(days: i));
       final next = day.add(const Duration(days: 1));
       final period = await periodUsage(day, next);
-      result.add(DailyUsage(
-        dayLocal: day,
-        wifiRx: period.wifiRx,
-        wifiTx: period.wifiTx,
-        mobileRx: period.mobileRx,
-        mobileTx: period.mobileTx,
-        hasData: period.sampleCount > 0,
-      ));
+      result.add(
+        DailyUsage(
+          dayLocal: day,
+          wifiRx: period.wifiRx,
+          wifiTx: period.wifiTx,
+          mobileRx: period.mobileRx,
+          mobileTx: period.mobileTx,
+          hasData: period.sampleCount > 0,
+        ),
+      );
     }
     return result;
   }
@@ -97,15 +117,44 @@ class UsageService {
   /// Export all snapshots as CSV (privacy export, TECHNICAL_SPEC §6).
   Future<String> snapshotsCsv() async {
     final all = await _db.snapshotsBetween(0, 9223372036854775807);
-    final buf = StringBuffer('timestamp_utc,wifi_rx,wifi_tx,mobile_rx,'
-        'mobile_tx,total_rx,total_tx,data_source\n');
+    final buf = StringBuffer(
+      'timestamp_utc,wifi_rx,wifi_tx,mobile_rx,'
+      'mobile_tx,total_rx,total_tx,data_source\n',
+    );
     for (final s in all) {
-      buf.writeln('${s.timestamp.toUtc().toIso8601String()},'
-          '${s.wifiRx},${s.wifiTx},${s.mobileRx},${s.mobileTx},'
-          '${s.totalRx},${s.totalTx},${s.dataSource}');
+      buf.writeln(
+        '${s.timestamp.toUtc().toIso8601String()},'
+        '${s.wifiRx},${s.wifiTx},${s.mobileRx},${s.mobileTx},'
+        '${s.totalRx},${s.totalTx},${s.dataSource}',
+      );
     }
     return buf.toString();
   }
+}
+
+class UsageReading {
+  const UsageReading({required this.snapshot, this.monitoringTotals});
+
+  final UsageSnapshot snapshot;
+  final MonitoringUsageTotals? monitoringTotals;
+}
+
+class MonitoringUsageTotals {
+  const MonitoringUsageTotals({
+    required this.receivedBytes,
+    required this.sentBytes,
+    required this.wifiBytes,
+    required this.mobileBytes,
+    required this.since,
+    required this.isRunning,
+  });
+
+  final int receivedBytes;
+  final int sentBytes;
+  final int wifiBytes;
+  final int mobileBytes;
+  final DateTime since;
+  final bool isRunning;
 }
 
 /// Pure computation helpers (unit-tested in test/unit/usage_math_test.dart).
@@ -118,13 +167,19 @@ class UsageMath {
     UsageSnapshot? before,
     List<UsageSnapshot> inside,
   ) {
-    final first = (before == null && inside.isEmpty) ? null : (before ?? inside.first);
+    final first = (before == null && inside.isEmpty)
+        ? null
+        : (before ?? inside.first);
     final last = inside.isEmpty ? before : inside.last;
     if (first == null || last == null) {
       return UsagePeriod(
-        wifiRx: 0, wifiTx: 0, mobileRx: 0, mobileTx: 0,
+        wifiRx: 0,
+        wifiTx: 0,
+        mobileRx: 0,
+        mobileTx: 0,
         sampleCount: inside.length,
-        firstTimestamp: null, lastTimestamp: null,
+        firstTimestamp: null,
+        lastTimestamp: null,
       );
     }
 

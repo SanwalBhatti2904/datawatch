@@ -20,8 +20,10 @@ locally on the device.
   tracking.
 - Internet speed test for HTTP latency, jitter, download, and upload against
   Cloudflare's public speed-test endpoint.
-- PDF/CSV export, Android home-screen widgets, and optional foreground
-  monitoring notification.
+- PDF/CSV export and background monitoring through a permission-gated
+  notification.
+- Live network readings are shown in the app and notification; DataWatch has
+  no Android home-screen widget system.
 - Light, dark, and system themes.
 - No account, ads, analytics SDK, or DataWatch-operated cloud storage.
 
@@ -40,10 +42,17 @@ locally on the device.
   test. A test transfers network data and can affect a metered plan.
 - Latency is an HTTP round-trip measurement, not ICMP ping. Packet loss is
   not measured.
-- Measurements/settings are stored in a local SQLite database. Exporting
-  invokes Android's share flow; the user chooses whether and where to share.
-- Notification permission is requested only when the optional notification
-  monitor is enabled. Declining it does not disable the rest of the app.
+- Settings, usage history, and exported reports are stored in a private
+  app-local `DataWatch` folder; live monitor counters use app-private Android
+  preferences. Android removes this private data when the app is uninstalled.
+  Exporting invokes Android's share flow; the user chooses whether and where
+  to share.
+- On a fresh install, monitoring defaults on and Android notification
+  permission is requested for the persistent background notification. The
+  app can still show foreground readings if notification permission is denied;
+  background monitoring may stop updating.
+- Traffic counter access itself does not require Android's special
+  Usage Access permission or broad shared-storage permission.
 
 See the full [privacy policy](PRIVACY.md).
 
@@ -127,7 +136,7 @@ lib/core/                Database, persistence, and utilities
 lib/features/             Dashboard, usage, speed test, reports, settings
 lib/services/             Connectivity, traffic, usage, speed test, reports
 lib/shared/               Models, export helpers, shared widgets
-android/app/src/main/     Android manifest, Kotlin bridges, widgets, icons
+android/app/src/main/     Android manifest, Kotlin bridges, and icons
 test/                     Unit and widget tests
 docs/                     Architecture, setup, test, limitation, release guides
 ```

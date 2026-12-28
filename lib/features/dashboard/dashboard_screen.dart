@@ -11,6 +11,7 @@ import '../../shared/models/traffic_sample.dart';
 import '../../shared/models/usage_models.dart';
 import '../../shared/widgets/cards.dart';
 import '../../core/database_locator.dart';
+import '../../services/notification_service.dart';
 import 'monitoring_provider.dart';
 
 /// Dashboard (DESIGN_SPEC §6): connection, live speeds, today's usage,
@@ -24,12 +25,18 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen>
     with WidgetsBindingObserver {
+  final _notifications = NotificationMonitorService();
+  bool _startupMonitorChecked = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _startSampling();
+      if (mounted) {
+        _startSampling();
+        _setupStartupMonitoring();
+      }
     });
   }
 
@@ -46,10 +53,101 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     if (state == AppLifecycleState.resumed) {
       controller.resetBaseline();
       _startSampling();
+      controller.refresh();
+      ref
+          .read(todayUsageProvider.notifier)
+          .refresh(recordCurrent: ref.read(settingsProvider).monitoringEnabled);
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
       controller.stopPeriodic();
     }
+  }
+
+  Future<void> _setupStartupMonitoring() async {
+    if (_startupMonitorChecked) return;
+    await ref.read(settingsProvider.notifier).initialized;
+    if (!mounted) return;
+    final settings = ref.read(settingsProvider);
+    final firstSetup = await _notifications.isStartupSetupPending();
+    if (!mounted) return;
+    if (!firstSetup &&
+        (!settings.monitoringEnabled || !settings.notificationEnabled)) {
+      _startupMonitorChecked = true;
+      return;
+    }
+    if (await _notifications.isRunning()) {
+      _startupMonitorChecked = true;
+      if (firstSetup) {
+        try {
+          await ref
+              .read(settingsProvider.notifier)
+              .update(
+                settings.copyWith(
+                  monitoringEnabled: true,
+                  notificationEnabled: await _notifications
+                      .notificationsEnabled(),
+                ),
+              );
+          await _notifications.completeStartupSetup();
+          await ref.read(monitoringProvider.notifier).refresh();
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Could not save monitoring preference: $e'),
+              ),
+            );
+          }
+        }
+      }
+      return;
+    }
+    if (!mounted) return;
+    var permissionGranted = await _notifications.notificationsEnabled();
+    if (!permissionGranted &&
+        (firstSetup || settings.notificationEnabled) &&
+        mounted) {
+      permissionGranted = await ensureMonitoringNotificationPermission(
+        context,
+        _notifications,
+      );
+    }
+    if (!mounted) return;
+    final shouldMonitor = firstSetup || settings.monitoringEnabled;
+    if (firstSetup || settings.notificationEnabled != permissionGranted) {
+      try {
+        await ref
+            .read(settingsProvider.notifier)
+            .update(
+              settings.copyWith(
+                monitoringEnabled: shouldMonitor,
+                notificationEnabled: permissionGranted,
+              ),
+            );
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not save monitoring preference: $e')),
+          );
+        }
+        return;
+      }
+    }
+    _startupMonitorChecked = true;
+    if (firstSetup) await _notifications.completeStartupSetup();
+    if (!permissionGranted || !shouldMonitor) return;
+    final started = await _notifications.startMonitoring(intervalMs: 10000);
+    if (!started) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Android could not start background monitoring.'),
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
+    await ref.read(monitoringProvider.notifier).refresh();
   }
 
   void _startSampling() {

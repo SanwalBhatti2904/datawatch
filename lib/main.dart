@@ -22,8 +22,18 @@ Future<void> main() async {
   });
 
   // Local-first database under the app's documents directory.
-  final dir = await getApplicationDocumentsDirectory();
+  final documents = await getApplicationDocumentsDirectory();
+  final dir = Directory(p.join(documents.path, 'DataWatch'));
+  await dir.create(recursive: true);
   final dbFile = File(p.join(dir.path, 'datawatch.db'));
+  final legacyDb = File(p.join(documents.path, 'datawatch.db'));
+  if (!await dbFile.exists() && await legacyDb.exists()) {
+    await legacyDb.copy(dbFile.path);
+    final legacyWal = File('${legacyDb.path}-wal');
+    if (await legacyWal.exists()) {
+      await legacyWal.copy('${dbFile.path}-wal');
+    }
+  }
   final db = AppDatabase(NativeDatabase(dbFile));
   DatabaseLocator.db = db;
 

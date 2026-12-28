@@ -18,7 +18,6 @@ class MainActivity : FlutterActivity() {
         val networkBridge = NetworkBridge(context)
         networkBridge.register(flutterEngine)
         NotificationBridge.register(flutterEngine, context, this)
-        dev.datawatch.widgets.WidgetBridge.register(flutterEngine, context)
         MonitoringService.attach(context)
     }
 

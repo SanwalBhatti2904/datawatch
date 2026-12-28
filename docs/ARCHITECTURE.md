@@ -9,11 +9,12 @@
 - **Services** (`lib/services/`): Android connectivity and traffic access,
   usage snapshots and aggregation, Cloudflare speed tests, and reporting.
 - **Persistence** (`lib/core/storage/`): Drift/SQLite database stored in the
-  app's private documents directory. Settings, usage snapshots, and speed
-  test history are local.
+  app-private `DataWatch` documents subdirectory. Settings, usage snapshots,
+  and speed-test history are local. The Android service keeps its latest
+  sample and baseline in app-private preferences.
 - **Android integration** (`android/app/src/main/kotlin/dev/datawatch/`):
   Kotlin platform-channel bridges, connectivity callback, optional
-  foreground monitoring service, and home-screen widgets.
+  foreground monitoring service, and persistent notification.
 
 ## Data flow
 
@@ -23,15 +24,16 @@
 - Flutter derives live rates from differences between counter readings; a
   first reading establishes a baseline.
 - The dashboard periodically samples while visible. With Usage monitoring
-  enabled, usage snapshots are persisted periodically (currently every five
-  minutes). The Usage screen also reads current counters while open to show a
-  live-today estimate; this live estimate is separate from saved history.
+  enabled, snapshots are persisted periodically and on refresh. The
+  foreground service samples device counters every 5–60 seconds (10 seconds
+  by default), keeps its since-start-of-monitoring counters locally, and
+  updates the notification. This service does not generate network traffic.
 - `SpeedTestEngine` sends explicit HTTP requests to the Cloudflare speed-test
   endpoint. It measures HTTP request timing and bytes transferred; it does
   not call an ICMP ping or measure packet loss.
-- `datawatch/notifications` requests notification permission and controls
-  the user-started foreground monitor. `datawatch/widgets` publishes samples
-  for Android home-screen widgets.
+- `datawatch/notifications` requests Android notification permission and
+  controls the foreground monitor. Live readings otherwise remain in the
+  Flutter application.
 
 ## Privacy and measurement boundaries
 
@@ -43,3 +45,6 @@
   carrier bill.
 - Missing native counters are represented as unavailable; the app does not
   invent a value.
+- TrafficStats access needs no special Usage Access permission. Android
+  notification permission is needed for the persistent notification; no
+  broad shared-storage access is requested because files stay app-private.

@@ -30,6 +30,9 @@ class MonitoringService : Service() {
         const val NOTIFICATION_ID = 1001
         const val ACTION_START = "dev.datawatch.monitoring.START"
         const val ACTION_STOP = "dev.datawatch.monitoring.STOP"
+        const val PREFS = "datawatch_monitoring"
+        const val KEY_LATEST = "latest_sample"
+        const val KEY_MONITORING_DAY = "monitoring_day"
 
         @Volatile private var appContext: Context? = null
 
@@ -56,7 +59,7 @@ class MonitoringService : Service() {
     private var lastRx = -1L
     private var lastTx = -1L
     private var lastSampleTime = -1L
-    private var intervalMs = 5000L
+    private var intervalMs = 10000L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -70,7 +73,8 @@ class MonitoringService : Service() {
             stopMonitoring()
             return START_NOT_STICKY
         }
-        intervalMs = intent?.getLongExtra("interval_ms", 5000L) ?: 5000L
+        intervalMs = (intent?.getLongExtra("interval_ms", 10000L) ?: 10000L)
+            .coerceIn(5000L, 60000L)
         startMonitoring()
         return START_STICKY
     }
@@ -93,8 +97,14 @@ class MonitoringService : Service() {
         runnable = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
-        // Also refresh widgets one last time (paused state).
-        dev.datawatch.widgets.WidgetBridge.requestUpdate(applicationContext)
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val latest = try {
+            org.json.JSONObject(prefs.getString(KEY_LATEST, "{}") ?: "{}")
+        } catch (_: Exception) {
+            org.json.JSONObject()
+        }
+        latest.put("paused", true)
+        prefs.edit().putString(KEY_LATEST, latest.toString()).apply()
     }
 
     private fun scheduleNext() {
@@ -109,10 +119,13 @@ class MonitoringService : Service() {
         task.run()
     }
 
-    /** Take one traffic sample; update notification and widgets. */
+    /** Take one traffic sample and update the notification. */
     private fun sample() {
         val rx = TrafficStats.getTotalRxBytes()
         val tx = TrafficStats.getTotalTxBytes()
+        val mobileRx = TrafficStats.getMobileRxBytes()
+        val mobileTx = TrafficStats.getMobileTxBytes()
+        if (rx < 0 || tx < 0 || mobileRx < 0 || mobileTx < 0) return
         val now = System.currentTimeMillis()
         var downBps = 0.0
         var upBps = 0.0
@@ -127,9 +140,58 @@ class MonitoringService : Service() {
         lastTx = tx
         lastSampleTime = now
 
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(now))
+        var baselineRx = prefs.getLong("monitoring_baseline_rx", -1L)
+        var baselineTx = prefs.getLong("monitoring_baseline_tx", -1L)
+        var baselineMobileRx = prefs.getLong("monitoring_baseline_mobile_rx", -1L)
+        var baselineMobileTx = prefs.getLong("monitoring_baseline_mobile_tx", -1L)
+        var monitoringSince = prefs.getLong("monitoring_since", 0L)
+        if (prefs.getString(KEY_MONITORING_DAY, null) != today ||
+            baselineRx < 0 || baselineTx < 0
+        ) {
+            baselineRx = rx
+            baselineTx = tx
+            baselineMobileRx = mobileRx
+            baselineMobileTx = mobileTx
+            monitoringSince = now
+            prefs.edit()
+                .putString(KEY_MONITORING_DAY, today)
+                .putLong("monitoring_baseline_rx", baselineRx)
+                .putLong("monitoring_baseline_tx", baselineTx)
+                .putLong("monitoring_baseline_mobile_rx", baselineMobileRx)
+                .putLong("monitoring_baseline_mobile_tx", baselineMobileTx)
+                .putLong("monitoring_since", monitoringSince)
+                .apply()
+        } else if (rx < baselineRx || tx < baselineTx ||
+            mobileRx < baselineMobileRx || mobileTx < baselineMobileTx
+        ) {
+            baselineRx = rx
+            baselineTx = tx
+            baselineMobileRx = mobileRx
+            baselineMobileTx = mobileTx
+            monitoringSince = now
+            prefs.edit()
+                .putLong("monitoring_baseline_rx", baselineRx)
+                .putLong("monitoring_baseline_tx", baselineTx)
+                .putLong("monitoring_baseline_mobile_rx", baselineMobileRx)
+                .putLong("monitoring_baseline_mobile_tx", baselineMobileTx)
+                .putLong("monitoring_since", monitoringSince)
+                .apply()
+        }
+        val dayRx = (rx - baselineRx).coerceAtLeast(0)
+        val dayTx = (tx - baselineTx).coerceAtLeast(0)
+        val dayMobileRx = (mobileRx - baselineMobileRx).coerceAtLeast(0)
+        val dayMobileTx = (mobileTx - baselineMobileTx).coerceAtLeast(0)
+        val dayWifi = (dayRx - dayMobileRx + dayTx - dayMobileTx).coerceAtLeast(0)
+        val dayMobile = (dayMobileRx + dayMobileTx).coerceAtLeast(0)
+
         val notification = buildNotification(
             formatSpeed(downBps) + " ↓  ·  " + formatSpeed(upBps) + " ↑",
-            "Live network monitor · updates every ${intervalMs / 1000}s"
+            "Since ${android.text.format.DateFormat.getTimeFormat(this).format(
+                java.util.Date(monitoringSince)
+            )}: ${formatBytes(dayRx + dayTx)} used · updates every ${intervalMs / 1000}s"
         )
         try {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -138,12 +200,33 @@ class MonitoringService : Service() {
             // Notification update failure must not crash the service.
         }
 
-        // Push the sample to widgets too.
         val data = org.json.JSONObject()
             .put("downBps", downBps.toDouble())
             .put("upBps", upBps.toDouble())
             .put("timestamp", now)
-        dev.datawatch.widgets.WidgetBridge.publishSample(applicationContext, data)
+            .put("dailyRx", dayRx)
+            .put("dailyTx", dayTx)
+            .put("dailyWifi", dayWifi)
+            .put("dailyMobile", dayMobile)
+            .put("monitoringSince", monitoringSince)
+            .put("monitoringDay", today)
+            .put("paused", false)
+        prefs.edit().putString(KEY_LATEST, data.toString()).apply()
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        return when {
+            bytes >= 1_000_000_000L -> String.format(
+                java.util.Locale.US, "%.1f GB", bytes / 1_000_000_000.0
+            )
+            bytes >= 1_000_000L -> String.format(
+                java.util.Locale.US, "%.1f MB", bytes / 1_000_000.0
+            )
+            bytes >= 1_000L -> String.format(
+                java.util.Locale.US, "%.0f KB", bytes / 1_000.0
+            )
+            else -> "$bytes B"
+        }
     }
 
     private fun formatSpeed(bps: Double): String {
@@ -192,7 +275,6 @@ class MonitoringService : Service() {
     override fun onDestroy() {
         runnable?.let { handler.removeCallbacks(it) }
         runnable = null
-        dev.datawatch.widgets.WidgetBridge.requestUpdate(applicationContext)
         super.onDestroy()
     }
 }

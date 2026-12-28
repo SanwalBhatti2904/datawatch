@@ -29,36 +29,49 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
   _Range _range = _Range.week;
   DateTime? _customStart;
   DateTime? _customEnd;
+  final _liveUsageKey = GlobalKey<_LiveTodayUsageCardState>();
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Data usage',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 12),
-            const _LiveTodayUsageCard(),
-            const SizedBox(height: 12),
-            _RangeSelector(
-              range: _range,
-              onChanged: (r) => setState(() {
-                _range = r;
-                if (r == _Range.custom) _pickCustomRange();
-              }),
-            ),
-            const SizedBox(height: 16),
-            _UsageBody(
-              range: _range,
-              customStart: _customStart,
-              customEnd: _customEnd,
-            ),
-          ],
+      child: RefreshIndicator(
+        onRefresh: () async {
+          await _liveUsageKey.currentState?._refresh();
+          await ref
+              .read(todayUsageProvider.notifier)
+              .refresh(
+                recordCurrent: ref.read(settingsProvider).monitoringEnabled,
+              );
+          if (mounted) setState(() {});
+        },
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Data usage',
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+              const SizedBox(height: 12),
+              _LiveTodayUsageCard(key: _liveUsageKey),
+              const SizedBox(height: 12),
+              _RangeSelector(
+                range: _range,
+                onChanged: (r) => setState(() {
+                  _range = r;
+                  if (r == _Range.custom) _pickCustomRange();
+                }),
+              ),
+              const SizedBox(height: 16),
+              _UsageBody(
+                range: _range,
+                customStart: _customStart,
+                customEnd: _customEnd,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -87,14 +100,15 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
 }
 
 class _LiveTodayUsageCard extends ConsumerStatefulWidget {
-  const _LiveTodayUsageCard();
+  const _LiveTodayUsageCard({super.key});
 
   @override
   ConsumerState<_LiveTodayUsageCard> createState() =>
       _LiveTodayUsageCardState();
 }
 
-class _LiveTodayUsageCardState extends ConsumerState<_LiveTodayUsageCard> {
+class _LiveTodayUsageCardState extends ConsumerState<_LiveTodayUsageCard>
+    with WidgetsBindingObserver {
   Timer? _timer;
   UsageSnapshot? _baseline;
   UsageSnapshot? _current;
@@ -105,18 +119,26 @@ class _LiveTodayUsageCardState extends ConsumerState<_LiveTodayUsageCard> {
   bool _refreshing = false;
   bool _baselineStartedToday = false;
   bool _counterReset = false;
+  MonitoringUsageTotals? _monitoringTotals;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refresh();
     _timer = Timer.periodic(const Duration(seconds: 10), (_) => _refresh());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
   }
 
   Future<void> _refresh() async {
@@ -124,7 +146,9 @@ class _LiveTodayUsageCardState extends ConsumerState<_LiveTodayUsageCard> {
     _refreshing = true;
     try {
       final service = UsageService(DatabaseLocator.db);
-      final current = await service.readCurrent();
+      final liveReading = await service.readLiveReading();
+      final current = liveReading?.snapshot;
+      final monitoringTotals = liveReading?.monitoringTotals;
       if (current == null) {
         if (mounted) {
           setState(() {
@@ -172,6 +196,7 @@ class _LiveTodayUsageCardState extends ConsumerState<_LiveTodayUsageCard> {
           _baseline = baseline;
           _current = current;
           _lastUpdated = current.timestamp;
+          _monitoringTotals = monitoringTotals;
           _baselineStartedToday = startedToday;
           _counterReset = reset;
           _error = null;
@@ -197,6 +222,10 @@ class _LiveTodayUsageCardState extends ConsumerState<_LiveTodayUsageCard> {
   Widget build(BuildContext context) {
     final baseline = _baseline;
     final current = _current;
+    final monitoringTotals = _monitoringTotals;
+    final activeMonitoringTotals = monitoringTotals?.isRunning == true
+        ? monitoringTotals
+        : null;
     final monitoringEnabled = ref.watch(settingsProvider).monitoringEnabled;
     if (_loading && current == null) {
       return const DwLoading(label: 'Reading live data usage…');
@@ -208,14 +237,20 @@ class _LiveTodayUsageCardState extends ConsumerState<_LiveTodayUsageCard> {
       );
     }
 
-    final received = _delta(baseline.totalRx, current.totalRx);
-    final sent = _delta(baseline.totalTx, current.totalTx);
+    final received =
+        activeMonitoringTotals?.receivedBytes ??
+        _delta(baseline.totalRx, current.totalRx);
+    final sent =
+        activeMonitoringTotals?.sentBytes ??
+        _delta(baseline.totalTx, current.totalTx);
     final wifi =
+        activeMonitoringTotals?.wifiBytes ??
         _delta(baseline.wifiRx, current.wifiRx) +
-        _delta(baseline.wifiTx, current.wifiTx);
+            _delta(baseline.wifiTx, current.wifiTx);
     final mobile =
+        activeMonitoringTotals?.mobileBytes ??
         _delta(baseline.mobileRx, current.mobileRx) +
-        _delta(baseline.mobileTx, current.mobileTx);
+            _delta(baseline.mobileTx, current.mobileTx);
 
     return DwCard(
       child: Column(
@@ -274,6 +309,8 @@ class _LiveTodayUsageCardState extends ConsumerState<_LiveTodayUsageCard> {
           Text(
             _counterReset
                 ? 'Device counters reset; live tracking restarted.'
+                : monitoringTotals != null && activeMonitoringTotals != null
+                ? 'Background monitoring active since ${Format.timeOfDay(activeMonitoringTotals.since)}; earlier usage is unavailable.'
                 : _baselineStartedToday
                 ? 'Since the first saved reading today (${Format.timeOfDay(baseline.timestamp)}).'
                 : 'Tracking started now; earlier usage today is unavailable without an earlier saved reading.',

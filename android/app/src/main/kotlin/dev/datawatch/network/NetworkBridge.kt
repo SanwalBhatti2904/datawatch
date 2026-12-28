@@ -10,6 +10,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import dev.datawatch.monitoring.MonitoringService
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
@@ -170,6 +171,29 @@ class NetworkBridge(private val context: Context) {
         json.put("totalTx", totalTx)
         json.put("timestamp", System.currentTimeMillis())
         json.put("dataSource", "traffic_stats")
+        val prefs = context.getSharedPreferences(
+            MonitoringService.PREFS, Context.MODE_PRIVATE
+        )
+        val latest = try {
+            JSONObject(prefs.getString(MonitoringService.KEY_LATEST, "{}") ?: "{}")
+        } catch (_: Exception) {
+            JSONObject()
+        }
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        if (latest.optString("monitoringDay") == today &&
+            latest.has("dailyRx") && latest.has("dailyTx")
+        ) {
+            json.put("monitoringAvailable", true)
+            json.put("monitoringRx", latest.optLong("dailyRx"))
+            json.put("monitoringTx", latest.optLong("dailyTx"))
+            json.put("monitoringWifi", latest.optLong("dailyWifi"))
+            json.put("monitoringMobile", latest.optLong("dailyMobile"))
+            json.put("monitoringSince", latest.optLong("monitoringSince"))
+            json.put("monitoringRunning", MonitoringService.isRunning(context))
+        } else {
+            json.put("monitoringAvailable", false)
+        }
         return json
     }
 

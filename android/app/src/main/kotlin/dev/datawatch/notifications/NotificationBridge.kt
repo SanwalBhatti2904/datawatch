@@ -22,6 +22,8 @@ object NotificationBridge {
 
     private const val CHANNEL = "datawatch/notifications"
     private const val NOTIFICATION_PERMISSION_REQUEST_CODE = 4071
+    private const val SETUP_PREFS = "datawatch_monitoring_setup"
+    private const val SETUP_COMPLETE = "startup_setup_complete"
 
     private var pendingPermissionResult: MethodChannel.Result? = null
 
@@ -32,6 +34,15 @@ object NotificationBridge {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "areNotificationsEnabled" -> result.success(areEnabled(appContext))
+                "isStartupSetupPending" -> result.success(
+                    !appContext.getSharedPreferences(SETUP_PREFS, Context.MODE_PRIVATE)
+                        .getBoolean(SETUP_COMPLETE, false)
+                )
+                "completeStartupSetup" -> {
+                    appContext.getSharedPreferences(SETUP_PREFS, Context.MODE_PRIVATE)
+                        .edit().putBoolean(SETUP_COMPLETE, true).apply()
+                    result.success(true)
+                }
                 "requestPermission" -> {
                     requestPermission(activity, result)
                 }

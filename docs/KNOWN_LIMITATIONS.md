@@ -12,8 +12,10 @@
   treat the transport split as an estimate.
 - Today's live usage can use current counters, but historical graphs need
   saved snapshots. Historical totals before monitoring starts cannot be
-  reconstructed. Snapshot history is collected only while usage monitoring
-  is enabled and the app is sampling.
+  reconstructed. Flutter saves snapshots while the app is sampling; the
+  foreground service separately keeps a live since-start-of-monitoring total
+  for its notification. It cannot reconstruct usage from earlier in the day
+  before monitoring started.
 - `NetworkStatsManager` history is not used; it needs special usage-access
   handling and is not part of this app's permission flow.
 - SSID is not shown because the app does not request location permission.
@@ -25,12 +27,18 @@
 
 ## Android background behavior
 
-- The foreground notification monitor is optional and user-started. Android
-  notification permission is requested when the user enables it; declining
-  permission leaves that feature off.
-- Android and device manufacturers may restrict background execution or
-  widgets. Battery-optimization and launcher policies can affect update
-  timing.
+- Fresh installs default monitoring on and ask for Android notification
+  permission at startup. The user can disable monitoring in Settings.
+- Android may stop or limit long-running services. Android 15 limits
+  `dataSync` foreground-service runtime; OEM battery controls can stop the
+  service sooner. Notification updates depend on Android allowing the app to
+  run in the background.
+- Android and device manufacturers may restrict background execution.
+  Battery-optimization policies can affect update timing.
+- DataWatch stores its database and exported reports in app-private storage
+  under `DataWatch`. This requires no shared-storage permission and is
+  deleted by Android on uninstall. Exported reports can be shared elsewhere
+  only when the user chooses a destination in the system share UI.
 
 ## Release and distribution
 

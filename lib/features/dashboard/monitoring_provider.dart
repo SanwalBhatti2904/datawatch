@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database_locator.dart';
 import '../../core/storage/app_database.dart';
 import '../../services/connectivity_service.dart';
-import '../../services/notification_service.dart';
 import '../../services/traffic_service.dart';
 import '../../services/usage_service.dart';
 import '../../shared/models/app_settings.dart';
@@ -41,18 +40,15 @@ class LiveReading {
 
 /// Orchestrates live monitoring: samples traffic counters at the
 /// configured interval while the dashboard is visible, persists
-/// periodic usage snapshots, and keeps widgets informed.
+/// periodic usage snapshots and persists them when enabled.
 class MonitoringController extends AsyncNotifier<LiveReading?> {
   Timer? _timer;
   final TrafficService _traffic = TrafficService();
   final ConnectivityService _connectivity = ConnectivityService();
   late final UsageService _usage = UsageService(DatabaseLocator.db);
-  final _widgets = WidgetUpdateService();
 
   DateTime _lastPersistTime = DateTime.fromMillisecondsSinceEpoch(0);
-  DateTime _lastWidgetUpdate = DateTime.fromMillisecondsSinceEpoch(0);
   static const _persistInterval = Duration(minutes: 5);
-  static const _widgetUpdateInterval = Duration(seconds: 10);
   bool _sampleInFlight = false;
 
   @override
@@ -61,12 +57,13 @@ class MonitoringController extends AsyncNotifier<LiveReading?> {
       _timer?.cancel();
       _connectivity.dispose();
     });
+    await ref.read(settingsProvider.notifier).initialized;
     await _connectivity.start();
     return sample();
   }
 
   /// One sampling cycle.
-  Future<LiveReading?> sample() async {
+  Future<LiveReading?> sample({bool forcePersist = false}) async {
     ConnectionInfo? connection;
     try {
       connection = await _connectivity.current();
@@ -87,23 +84,15 @@ class MonitoringController extends AsyncNotifier<LiveReading?> {
       // Persist usage only when the user enables monitoring.
       final now = DateTime.now();
       if (ref.read(settingsProvider).monitoringEnabled &&
-          now.difference(_lastPersistTime) >= _persistInterval) {
+          (forcePersist ||
+              now.difference(_lastPersistTime) >= _persistInterval)) {
         _lastPersistTime = now;
         final snapshot = await _usage.recordSnapshot();
         if (snapshot != null) {
-          await ref.read(todayUsageProvider.notifier).refresh();
+          await ref
+              .read(todayUsageProvider.notifier)
+              .refresh(recordCurrent: false);
         }
-      }
-
-      if (now.difference(_lastWidgetUpdate) >= _widgetUpdateInterval) {
-        _lastWidgetUpdate = now;
-        await _widgets.publishSample(
-          downBps: sampleResult.downloadBps,
-          upBps: sampleResult.uploadBps,
-          timestampMs: now.millisecondsSinceEpoch,
-          paused: false,
-          connectionLabel: connection.type.label,
-        );
       }
 
       return LiveReading(
@@ -161,7 +150,7 @@ class MonitoringController extends AsyncNotifier<LiveReading?> {
   }
 
   Future<void> refresh() async {
-    state = AsyncValue.data(await sample());
+    state = AsyncValue.data(await sample(forcePersist: true));
   }
 
   /// Stop sampling (dashboard hidden / app paused).
@@ -184,7 +173,7 @@ final settingsProvider = StateNotifierProvider<SettingsNotifier, AppSettings>((
   ref,
 ) {
   final notifier = SettingsNotifier(DatabaseLocator.db);
-  notifier.load();
+  unawaited(notifier.initialized);
   ref.onDispose(notifier.dispose);
   return notifier;
 });
@@ -193,6 +182,7 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
   SettingsNotifier(this._db) : super(AppSettings.defaults);
 
   final AppDatabase _db;
+  late final Future<void> initialized = load();
   int _revision = 0;
 
   Future<void> load() async {
@@ -228,7 +218,13 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
 final todayUsageProvider =
     StateNotifierProvider<TodayUsageNotifier, AsyncValue<UsagePeriod>>((ref) {
       final notifier = TodayUsageNotifier(DatabaseLocator.db);
-      notifier.refresh();
+      unawaited(
+        ref.read(settingsProvider.notifier).initialized.then((_) {
+          return notifier.refresh(
+            recordCurrent: ref.read(settingsProvider).monitoringEnabled,
+          );
+        }),
+      );
       ref.onDispose(notifier.dispose);
       return notifier;
     });
@@ -238,10 +234,12 @@ class TodayUsageNotifier extends StateNotifier<AsyncValue<UsagePeriod>> {
 
   final AppDatabase _db;
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool recordCurrent = false}) async {
     state = const AsyncValue.loading();
     try {
-      final usage = await UsageService(_db).todayUsage();
+      final service = UsageService(_db);
+      if (recordCurrent) await service.recordSnapshot();
+      final usage = await service.todayUsage();
       state = AsyncValue.data(usage);
     } catch (e, st) {
       state = AsyncValue.error(e, st);

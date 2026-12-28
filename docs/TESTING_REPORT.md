@@ -5,11 +5,12 @@
 Last checked against the current source:
 
 - `flutter test`: **15 tests passed**.
-- `flutter analyze`: **0 errors and 0 warnings**, with **46 informational
+- `flutter analyze`: **0 errors and 0 warnings**, with **47 informational
   lint findings**. Findings are mainly Flutter API deprecation notices and
   style suggestions; the analyzer command may return a non-zero status due to
   informational findings.
-- `flutter build apk --debug --no-pub`: completed successfully.
+- `flutter build apk --release --no-pub`: completed successfully; signed APK
+  was produced at `build/app/outputs/flutter-apk/app-release.apk`.
 
 The release signing guard was also checked: invoking
 `:app:validateSigningRelease` without local signing configuration stops with
@@ -38,5 +39,5 @@ local-data preservation explicitly.
 - Play Console policy review, Data safety form, or foreground-service review.
 - Carrier-billing accuracy: Android exposes device counters, not carrier
   account data.
-- All OEM background-service and launcher-widget behaviors.
+- All OEM background-service behaviors.
 - Real-world speed-test accuracy across networks and Cloudflare availability.

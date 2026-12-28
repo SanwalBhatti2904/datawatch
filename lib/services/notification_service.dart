@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
 
 enum NotificationPermissionStatus { granted, denied, settingsRequired }
 
@@ -16,6 +17,27 @@ class NotificationMonitorService {
       return false;
     } on MissingPluginException {
       return false;
+    }
+  }
+
+  Future<bool> isStartupSetupPending() async {
+    try {
+      return await _channel.invokeMethod<bool>('isStartupSetupPending') ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<void> completeStartupSetup() async {
+    try {
+      await _channel.invokeMethod<bool>('completeStartupSetup');
+    } on PlatformException {
+      // Local preference is best effort; monitoring can still be controlled in Settings.
+    } on MissingPluginException {
+      // Non-Android host.
     }
   }
 
@@ -76,39 +98,65 @@ class NotificationMonitorService {
   }
 }
 
-/// Pushes traffic samples to the home-screen widgets (Phase 7).
-class WidgetUpdateService {
-  static const _channel = MethodChannel('datawatch/widgets');
-
-  Future<void> publishSample({
-    required double downBps,
-    required double upBps,
-    required int timestampMs,
-    required bool paused,
-    required String connectionLabel,
-  }) async {
-    try {
-      await _channel.invokeMethod('publishSample', {
-        'downBps': downBps,
-        'upBps': upBps,
-        'timestamp': timestampMs,
-        'paused': paused,
-        'connectionLabel': connectionLabel,
-      });
-    } on PlatformException {
-      // Widget update failed; non-fatal.
-    } on MissingPluginException {
-      // Non-Android host.
-    }
+Future<bool> ensureMonitoringNotificationPermission(
+  BuildContext context,
+  NotificationMonitorService service,
+) async {
+  if (await service.notificationsEnabled()) return true;
+  if (!context.mounted) return false;
+  final continueToSystemPrompt =
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Allow background monitoring?'),
+          content: const Text(
+            'Android requires notification permission for DataWatch’s ongoing '
+            'background monitor. It shows live traffic rates and usage. '
+            'Network counters are read locally; DataWatch does not create test traffic.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Not now'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+  if (!continueToSystemPrompt || !context.mounted) return false;
+  final permission = await service.requestPermission();
+  if (permission == NotificationPermissionStatus.granted) {
+    return service.notificationsEnabled();
   }
-
-  Future<void> requestUpdate() async {
-    try {
-      await _channel.invokeMethod('requestUpdate');
-    } on PlatformException {
-      // Non-fatal.
-    } on MissingPluginException {
-      // Non-Android host.
-    }
+  if (permission == NotificationPermissionStatus.settingsRequired &&
+      context.mounted) {
+    final openSettings =
+        await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Notifications are disabled'),
+            content: const Text(
+              'Enable notifications for DataWatch in Android app settings, '
+              'then turn on monitoring again.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Open settings'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (openSettings) await service.openNotificationSettings();
   }
+  return false;
 }

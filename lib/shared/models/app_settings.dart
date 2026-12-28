@@ -43,8 +43,8 @@ class AppSettings {
 
   static const defaults = AppSettings(
     themeMode: 'system',
-    monitoringEnabled: false,
-    notificationEnabled: false,
+    monitoringEnabled: true,
+    notificationEnabled: true,
     samplingIntervalSeconds: 2,
     cycleStartDay: 1,
     dataAllowanceBytes: 0,
@@ -63,43 +63,42 @@ class AppSettings {
     int? warningThresholdPercent,
     int? retentionDays,
     String? displayUnits,
-  }) =>
-      AppSettings(
-        themeMode: themeMode ?? this.themeMode,
-        monitoringEnabled: monitoringEnabled ?? this.monitoringEnabled,
-        notificationEnabled: notificationEnabled ?? this.notificationEnabled,
-        samplingIntervalSeconds:
-            samplingIntervalSeconds ?? this.samplingIntervalSeconds,
-        cycleStartDay: cycleStartDay ?? this.cycleStartDay,
-        dataAllowanceBytes: dataAllowanceBytes ?? this.dataAllowanceBytes,
-        warningThresholdPercent:
-            warningThresholdPercent ?? this.warningThresholdPercent,
-        retentionDays: retentionDays ?? this.retentionDays,
-        displayUnits: displayUnits ?? this.displayUnits,
-      );
+  }) => AppSettings(
+    themeMode: themeMode ?? this.themeMode,
+    monitoringEnabled: monitoringEnabled ?? this.monitoringEnabled,
+    notificationEnabled: notificationEnabled ?? this.notificationEnabled,
+    samplingIntervalSeconds:
+        samplingIntervalSeconds ?? this.samplingIntervalSeconds,
+    cycleStartDay: cycleStartDay ?? this.cycleStartDay,
+    dataAllowanceBytes: dataAllowanceBytes ?? this.dataAllowanceBytes,
+    warningThresholdPercent:
+        warningThresholdPercent ?? this.warningThresholdPercent,
+    retentionDays: retentionDays ?? this.retentionDays,
+    displayUnits: displayUnits ?? this.displayUnits,
+  );
 
   Map<String, Object?> toDbRow() => {
-        'id': 1,
-        'theme': themeMode,
-        'monitoring_enabled': monitoringEnabled ? 1 : 0,
-        'notification_enabled': notificationEnabled ? 1 : 0,
-        'sampling_interval': samplingIntervalSeconds,
-        'data_cycle_start_day': cycleStartDay,
-        'data_allowance': dataAllowanceBytes,
-        'warning_threshold': warningThresholdPercent,
-        'retention_days': retentionDays,
-        'display_units': displayUnits,
-      };
+    'id': 1,
+    'theme': themeMode,
+    'monitoring_enabled': monitoringEnabled ? 1 : 0,
+    'notification_enabled': notificationEnabled ? 1 : 0,
+    'sampling_interval': samplingIntervalSeconds,
+    'data_cycle_start_day': cycleStartDay,
+    'data_allowance': dataAllowanceBytes,
+    'warning_threshold': warningThresholdPercent,
+    'retention_days': retentionDays,
+    'display_units': displayUnits,
+  };
 
   factory AppSettings.fromDbRow(Map<String, Object?> row) => AppSettings(
-        themeMode: row['theme'] as String? ?? 'system',
-        monitoringEnabled: (row['monitoring_enabled'] as int? ?? 0) == 1,
-        notificationEnabled: (row['notification_enabled'] as int? ?? 0) == 1,
-        samplingIntervalSeconds: row['sampling_interval'] as int? ?? 2,
-        cycleStartDay: row['data_cycle_start_day'] as int? ?? 1,
-        dataAllowanceBytes: row['data_allowance'] as int? ?? 0,
-        warningThresholdPercent: row['warning_threshold'] as int? ?? 80,
-        retentionDays: row['retention_days'] as int? ?? 90,
-        displayUnits: row['display_units'] as String? ?? 'decimal',
-      );
+    themeMode: row['theme'] as String? ?? 'system',
+    monitoringEnabled: (row['monitoring_enabled'] as int? ?? 0) == 1,
+    notificationEnabled: (row['notification_enabled'] as int? ?? 0) == 1,
+    samplingIntervalSeconds: row['sampling_interval'] as int? ?? 2,
+    cycleStartDay: row['data_cycle_start_day'] as int? ?? 1,
+    dataAllowanceBytes: row['data_allowance'] as int? ?? 0,
+    warningThresholdPercent: row['warning_threshold'] as int? ?? 80,
+    retentionDays: row['retention_days'] as int? ?? 90,
+    displayUnits: row['display_units'] as String? ?? 'decimal',
+  );
 }

@@ -90,7 +90,11 @@ class _ReportBody extends ConsumerWidget {
             const SizedBox(height: 16),
             _ComparisonCard(report: report),
             const SizedBox(height: 16),
-            _ExportRow(report: report, isWeekly: period == _Period.weekly, settings: settings),
+            _ExportRow(
+              report: report,
+              isWeekly: period == _Period.weekly,
+              settings: settings,
+            ),
           ],
         );
       },
@@ -114,10 +118,16 @@ class _SummaryStats extends StatelessWidget {
                 child: _Stat(label: 'Total', value: Format.bytes(report.total)),
               ),
               Expanded(
-                child: _Stat(label: 'Wi-Fi', value: Format.bytes(report.wifiTotal)),
+                child: _Stat(
+                  label: 'Wi-Fi',
+                  value: Format.bytes(report.wifiTotal),
+                ),
               ),
               Expanded(
-                child: _Stat(label: 'Mobile', value: Format.bytes(report.mobileTotal)),
+                child: _Stat(
+                  label: 'Mobile',
+                  value: Format.bytes(report.mobileTotal),
+                ),
               ),
             ],
           ),
@@ -126,18 +136,29 @@ class _SummaryStats extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: _Stat(label: 'Daily average', value: Format.bytes(report.dailyAverage))),
-              Expanded(child: _Stat(label: 'Peak day', value: Format.bytes(report.peakDayTotal))),
-              Expanded(child: _Stat(label: 'Samples', value: '${report.sampleCount}')),
+              Expanded(
+                child: _Stat(
+                  label: 'Daily average',
+                  value: Format.bytes(report.dailyAverage),
+                ),
+              ),
+              Expanded(
+                child: _Stat(
+                  label: 'Peak day',
+                  value: Format.bytes(report.peakDayTotal),
+                ),
+              ),
+              Expanded(
+                child: _Stat(label: 'Samples', value: '${report.sampleCount}'),
+              ),
             ],
           ),
           if (report.missingDays > 0) ...[
             const SizedBox(height: 8),
             Text(
               '${report.missingDays} of ${report.daysCovered} days have no data (monitoring was off).',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: context.warning,
-                  ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: context.warning),
             ),
           ],
         ],
@@ -161,9 +182,8 @@ class _Stat extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           value,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
         ),
       ],
     );
@@ -185,7 +205,10 @@ class _ReportChart extends StatelessWidget {
         message: 'Enable monitoring to collect daily usage data.',
       );
     }
-    final maxVal = daily.fold<double>(0, (m, d) => d.total > m ? d.total.toDouble() : m);
+    final maxVal = daily.fold<double>(
+      0,
+      (m, d) => d.total > m ? d.total.toDouble() : m,
+    );
     return SizedBox(
       height: 160,
       child: BarChart(
@@ -211,11 +234,14 @@ class _ReportChart extends StatelessWidget {
                 interval: (daily.length / 7).ceilToDouble().clamp(1, 7),
                 getTitlesWidget: (v, meta) {
                   final idx = v.toInt();
-                  if (idx < 0 || idx >= daily.length) return const SizedBox.shrink();
+                  if (idx < 0 || idx >= daily.length)
+                    return const SizedBox.shrink();
                   return SideTitleWidget(
                     meta: meta,
-                    child: Text(Format.dateShort(daily[idx].dayLocal),
-                        style: Theme.of(context).textTheme.bodySmall),
+                    child: Text(
+                      Format.dateShort(daily[idx].dayLocal),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   );
                 },
               ),
@@ -225,14 +251,19 @@ class _ReportChart extends StatelessWidget {
           borderData: FlBorderData(show: false),
           barGroups: [
             for (final (i, d) in daily.indexed)
-              BarChartGroupData(x: i, barRods: [
-                BarChartRodData(
-                  toY: d.hasData ? d.total.toDouble() : 0,
-                  color: d.hasData ? context.accent : context.dividerColor,
-                  width: 10,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
-                ),
-              ]),
+              BarChartGroupData(
+                x: i,
+                barRods: [
+                  BarChartRodData(
+                    toY: d.hasData ? d.total.toDouble() : 0,
+                    color: d.hasData ? context.accent : context.dividerColor,
+                    width: 10,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(3),
+                    ),
+                  ),
+                ],
+              ),
           ],
         ),
       ),
@@ -258,8 +289,8 @@ class _SpeedSection extends StatelessWidget {
             Text(
               'No speed tests in this period.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             )
           else ...[
             Row(
@@ -276,7 +307,12 @@ class _SpeedSection extends StatelessWidget {
                     value: Format.speed(report.avgDownload),
                   ),
                 ),
-                Expanded(child: _Stat(label: 'Avg ↑', value: Format.speed(report.avgUpload))),
+                Expanded(
+                  child: _Stat(
+                    label: 'Avg ↑',
+                    value: Format.speed(report.avgUpload),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 10),
@@ -327,7 +363,11 @@ class _ComparisonCard extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            up ? Icons.trending_up : delta < 0 ? Icons.trending_down : Icons.trending_flat,
+            up
+                ? Icons.trending_up
+                : delta < 0
+                ? Icons.trending_down
+                : Icons.trending_flat,
             color: up ? context.warning : context.success,
           ),
           const SizedBox(width: 10),
@@ -335,8 +375,10 @@ class _ComparisonCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('vs previous period',
-                    style: Theme.of(context).textTheme.labelMedium),
+                Text(
+                  'vs previous period',
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
                 Text(
                   prev <= 0
                       ? 'No previous data to compare'
@@ -369,34 +411,47 @@ class _ExportRow extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         title: Text('Export ${isWeekly ? "weekly" : "monthly"} report ($kind)'),
         content: Text(
-          'The file will be saved to the app documents folder and the '
+          'The file will be saved in the private DataWatch folder in app storage and the '
           'system share sheet will open so you can send it anywhere you like. '
           'All data comes from this device only.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Export')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Export'),
+          ),
         ],
       ),
     );
     if (confirmed != true) return;
 
     final service = ReportService(DatabaseLocator.db);
-    final dir = await getApplicationDocumentsDirectory();
+    final documents = await getApplicationDocumentsDirectory();
+    final dir = Directory('${documents.path}/DataWatch');
+    await dir.create(recursive: true);
     final stamp = DateTime.now().millisecondsSinceEpoch;
     final File file;
     if (kind == 'PDF') {
       final pdfBytes = await service.buildPdf(report, settings);
-      file = File('${dir.path}/datawatch_${isWeekly ? 'weekly' : 'monthly'}_$stamp.pdf');
+      file = File(
+        '${dir.path}/datawatch_${isWeekly ? 'weekly' : 'monthly'}_$stamp.pdf',
+      );
       await file.writeAsBytes(pdfBytes);
     } else {
       final csv = service.buildCsv(report);
-      file = File('${dir.path}/datawatch_${isWeekly ? 'weekly' : 'monthly'}_$stamp.csv');
+      file = File(
+        '${dir.path}/datawatch_${isWeekly ? 'weekly' : 'monthly'}_$stamp.csv',
+      );
       await file.writeAsString(csv);
     }
     if (context.mounted) {
-      await Share.shareXFiles([XFile(file.path)],
-          text: 'DataWatch ${isWeekly ? "weekly" : "monthly"} report');
+      await Share.shareXFiles([
+        XFile(file.path),
+      ], text: 'DataWatch ${isWeekly ? "weekly" : "monthly"} report');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Exported: ${file.path.split('/').last}')),

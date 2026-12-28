@@ -61,11 +61,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   value: settings.monitoringEnabled,
                   title: const Text('Usage monitoring'),
                   subtitle: const Text(
-                    'Record periodic usage snapshots while the app is open',
+                    'Save local usage history; background monitoring uses its notification',
                   ),
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  onChanged: (v) => _update(monitoringEnabled: v),
+                  onChanged: _toggleUsageMonitoring,
                 ),
                 ListTile(
                   title: const Text('Sampling interval'),
@@ -302,32 +302,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _toggleNotification(bool enable) async {
     try {
       if (enable) {
-        if (!await _notifications.notificationsEnabled()) {
-          if (!mounted || !await _confirmNotificationPermission()) return;
-          final permission = await _notifications.requestPermission();
-          if (!mounted) return;
-          if (permission != NotificationPermissionStatus.granted) {
-            if (permission == NotificationPermissionStatus.settingsRequired) {
-              await _offerNotificationSettings();
-            } else {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Notification permission was not granted. Monitoring remains off.',
-                  ),
-                ),
-              );
-            }
-            return;
-          }
-          if (!await _notifications.notificationsEnabled()) {
-            await _offerNotificationSettings();
-            return;
-          }
+        if (!mounted ||
+            !await ensureMonitoringNotificationPermission(
+              context,
+              _notifications,
+            )) {
+          return;
         }
-        final interval =
-            ref.read(settingsProvider).samplingIntervalSeconds * 1000;
-        if (!await _notifications.startMonitoring(intervalMs: interval)) {
+        if (!await _notifications.startMonitoring(intervalMs: 10000)) {
           throw StateError('Android could not start the monitoring service.');
         }
       } else {
@@ -345,52 +327,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<bool> _confirmNotificationPermission() async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Allow monitoring notifications?'),
-          content: const Text(
-            'DataWatch can show a persistent notification with live network '
-            'speeds while its optional background monitor is running. '
-            'This permission is only used for that notification.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Not now'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Continue'),
-            ),
-          ],
-        ),
-      ) ??
-      false;
-
-  Future<void> _offerNotificationSettings() async {
-    final openSettings = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Notifications are disabled'),
-        content: const Text(
-          'Android is not allowing DataWatch notifications. Enable them in '
-          'the app notification settings, then turn on Notification monitor again.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Open settings'),
-          ),
-        ],
-      ),
-    );
-    if (openSettings == true) await _notifications.openNotificationSettings();
+  Future<void> _toggleUsageMonitoring(bool enable) async {
+    try {
+      if (enable) {
+        if (!mounted ||
+            !await ensureMonitoringNotificationPermission(
+              context,
+              _notifications,
+            )) {
+          return;
+        }
+        if (!await _notifications.startMonitoring(intervalMs: 10000)) {
+          throw StateError('Android could not start the monitoring service.');
+        }
+        await _update(monitoringEnabled: true, notificationEnabled: true);
+        await ref.read(monitoringProvider.notifier).refresh();
+      } else {
+        if (!await _notifications.stopMonitoring()) {
+          throw StateError('Android could not stop the monitoring service.');
+        }
+        await _update(monitoringEnabled: false, notificationEnabled: false);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update usage monitoring: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _pickAllowance(AppSettings settings) async {

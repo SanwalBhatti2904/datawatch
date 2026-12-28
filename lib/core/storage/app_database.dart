@@ -202,8 +202,8 @@ class AppDatabase extends _$AppDatabase {
             'CREATE TABLE IF NOT EXISTS app_settings ('
             'id INTEGER PRIMARY KEY, '
             "theme TEXT NOT NULL DEFAULT 'system', "
-            'monitoring_enabled INTEGER NOT NULL DEFAULT 0, '
-            'notification_enabled INTEGER NOT NULL DEFAULT 0, '
+            'monitoring_enabled INTEGER NOT NULL DEFAULT 1, '
+            'notification_enabled INTEGER NOT NULL DEFAULT 1, '
             'sampling_interval INTEGER NOT NULL DEFAULT 2, '
             'data_cycle_start_day INTEGER NOT NULL DEFAULT 1, '
             'data_allowance INTEGER NOT NULL DEFAULT 0, '
